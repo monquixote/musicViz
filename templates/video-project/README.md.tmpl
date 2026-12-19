@@ -1,0 +1,20 @@
+# {{artist}} — {{title}}
+
+Three.js music video powered by `@monquixote/music-viz`.
+
+## Quick Start
+
+```bash
+npm install
+npm run analyze   # extracts public/audio/preview.mp3 + public/audio/analysis.json
+npm run dev       # live preview at http://localhost:5173/
+```
+
+## Render 1080p60 Video
+
+```bash
+npm run build
+npm run stills    # capture QA stills into output/stills/
+npm run thumb     # capture YouTube thumbnails into output/
+npm run render    # render {{outFile}} (BT.709 H.264 + AAC)
+```

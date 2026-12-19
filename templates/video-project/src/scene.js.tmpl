@@ -1,0 +1,105 @@
+import * as THREE from 'three';
+import { applyCameraState } from '@monquixote/music-viz';
+
+export function createScene({ scene, camera, bloomPass }) {
+  scene.fog = new THREE.FogExp2(0x080b18, 0.03);
+
+  const hemiLight = new THREE.HemisphereLight(0x88ccff, 0x1a1026, 0.9);
+  scene.add(hemiLight);
+
+  const keyLight = new THREE.DirectionalLight(0x00f5ff, 1.6);
+  keyLight.position.set(5, 8, 6);
+  keyLight.castShadow = true;
+  scene.add(keyLight);
+
+  const rimLight = new THREE.DirectionalLight(0xff2a85, 1.3);
+  rimLight.position.set(-6, 4, -5);
+  scene.add(rimLight);
+
+  // Subtle floor grid
+  const grid = new THREE.GridHelper(60, 40, 0x00f5ff, 0x1e293b);
+  scene.add(grid);
+
+  // Central audio-reactive sculpture
+  const coreGeo = new THREE.IcosahedronGeometry(1.35, 1);
+  const coreMat = new THREE.MeshStandardMaterial({
+    color: 0x0f172a,
+    emissive: 0x00f5ff,
+    emissiveIntensity: 0.75,
+    metalness: 0.65,
+    roughness: 0.25,
+    flatShading: true,
+  });
+  const core = new THREE.Mesh(coreGeo, coreMat);
+  core.position.y = 1.85;
+  core.castShadow = true;
+  scene.add(core);
+
+  const wireMat = new THREE.MeshBasicMaterial({
+    color: 0xff2a85,
+    wireframe: true,
+    transparent: true,
+    opacity: 0.65,
+  });
+  const wire = new THREE.Mesh(new THREE.IcosahedronGeometry(1.9, 1), wireMat);
+  core.add(wire);
+
+  // Ring of 16 spectrum pillars driven by analysis bands
+  const pillars = [];
+  const pillarGeo = new THREE.BoxGeometry(0.32, 1, 0.32);
+  for (let i = 0; i < 16; i++) {
+    const angle = (i / 16) * Math.PI * 2;
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x111827,
+      emissive: i % 2 === 0 ? 0x00f5ff : 0xff2a85,
+      emissiveIntensity: 0.9,
+      roughness: 0.3,
+    });
+    const mesh = new THREE.Mesh(pillarGeo, mat);
+    mesh.position.set(Math.cos(angle) * 4.2, 0.5, Math.sin(angle) * 4.2);
+    scene.add(mesh);
+    pillars.push(mesh);
+  }
+
+  function update(t, frameData, _timeInfo, state) {
+    const { mood, camera: camState } = state;
+
+    if (scene.background instanceof THREE.Color) {
+      scene.background.copy(mood.bgColor);
+    } else {
+      scene.background = mood.bgColor.clone();
+    }
+    scene.fog.color.copy(mood.fogColor);
+    scene.fog.density = mood.fogDensity;
+
+    keyLight.color.copy(mood.keyColor);
+    rimLight.color.copy(mood.accentColor);
+    if (bloomPass) bloomPass.strength = mood.bloomStrength;
+
+    const pulse = 1 + frameData.kick * 0.28 + frameData.rms * 0.12;
+    core.scale.setScalar(pulse);
+    core.rotation.y = t * 0.65;
+    core.rotation.x = Math.sin(t * 0.4) * 0.25;
+    core.position.y = 1.85 + Math.sin(t * 1.4) * 0.18 + frameData.kick * 0.22;
+    coreMat.emissive.copy(mood.keyColor);
+    coreMat.emissiveIntensity = 0.55 + frameData.kick * 1.2 + frameData.high * 0.5;
+
+    wire.rotation.y = -t * 1.1;
+    wire.scale.setScalar(1 + frameData.snare * 0.18);
+    wireMat.color.copy(mood.accentColor);
+
+    for (let i = 0; i < pillars.length; i++) {
+      const b = frameData.bands[i] ?? 0;
+      const h = Math.max(0.18, b * 3.8);
+      const p = pillars[i];
+      p.scale.y = h;
+      p.position.y = h * 0.5;
+      p.material.emissive.copy(i % 2 === 0 ? mood.keyColor : mood.accentColor);
+      p.material.emissiveIntensity = 0.35 + b * 1.4;
+    }
+
+    applyCameraState(camera, camState);
+  }
+
+  return { update };
+}

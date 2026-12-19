@@ -1,0 +1,23 @@
+{
+  "name": "{{slug}}",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "analyze": "music-viz analyze",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "stills": "music-viz render --stills",
+    "thumb": "music-viz render --thumb",
+    "render": "music-viz render"
+  },
+  "dependencies": {
+    "@monquixote/music-viz": "{{libRef}}",
+    "three": "^0.174.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.51.0",
+    "vite": "^6.2.0"
+  }
+}

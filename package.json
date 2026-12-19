@@ -1,0 +1,57 @@
+{
+  "name": "@monquixote/music-viz",
+  "version": "1.0.0",
+  "description": "Reusable Three.js music video runtime library, deterministic 1080p60 Playwright+FFmpeg render pipeline, and project scaffolder.",
+  "type": "module",
+  "bin": {
+    "music-viz": "./bin/music-viz.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./src/index.js"
+    },
+    "./styles.css": "./src/hud/styles.css",
+    "./vite": {
+      "types": "./types/vite.d.ts",
+      "import": "./src/vite.js"
+    }
+  },
+  "files": [
+    "bin",
+    "src",
+    "templates",
+    "types",
+    "AGENT_GUIDE.md",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/core.test.mjs",
+    "typecheck": "tsc -p types/tsconfig.json --noEmit",
+    "test:e2e": "node test/e2e-smoke.mjs"
+  },
+  "peerDependencies": {
+    "three": ">=0.165.0",
+    "playwright-core": ">=1.40.0",
+    "vite": ">=5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "playwright-core": {
+      "optional": true
+    },
+    "vite": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/three": "^0.174.0",
+    "playwright-core": "^1.51.0",
+    "three": "^0.174.0",
+    "typescript": "^5.7.0",
+    "vite": "^6.2.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "license": "MIT"
+}

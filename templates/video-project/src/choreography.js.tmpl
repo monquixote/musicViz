@@ -1,0 +1,71 @@
+import { CameraTrack, MoodTrack, addCameraRumble } from '@monquixote/music-viz';
+
+export function createChoreography() {
+  const moodTrack = new MoodTrack([
+    {
+      startBar: 1,
+      blendBars: 0,
+      mood: {
+        bgColor: 0x060812,
+        fogColor: 0x080b18,
+        fogDensity: 0.03,
+        keyColor: 0x00f5ff,
+        accentColor: 0xff2a85,
+        bloomStrength: 0.42,
+      },
+    },
+    {
+      startBar: 2,
+      blendBars: 1,
+      mood: {
+        bgColor: 0x0a0616,
+        fogColor: 0x100820,
+        fogDensity: 0.025,
+        keyColor: 0xff2a85,
+        accentColor: 0x00f5ff,
+        bloomStrength: 0.56,
+      },
+    },
+  ]);
+
+  const cameraTrack = new CameraTrack([
+    {
+      startBar: 1,
+      blendBars: 0,
+      eval({ t, frameData }) {
+        const angle = t * 0.35;
+        return {
+          position: [Math.sin(angle) * 8.5, 3.0, Math.cos(angle) * 8.5],
+          lookAt: [0, 1.4, 0],
+          fov: 50 + frameData.kick * 2.5,
+          roll: 0,
+        };
+      },
+    },
+    {
+      startBar: 2,
+      blendBars: 1,
+      eval({ t, frameData }) {
+        const angle = t * 0.55;
+        return {
+          position: [Math.sin(angle) * 6.8, 2.2 + Math.sin(t * 0.9) * 0.4, Math.cos(angle) * 6.8],
+          lookAt: [0, 1.6, 0],
+          fov: 56 + frameData.kick * 3.5,
+          roll: Math.sin(t * 0.6) * 0.04,
+        };
+      },
+    },
+  ]);
+
+  return {
+    evaluate(t, frameData, timeInfo) {
+      const mood = moodTrack.evaluate(timeInfo.barFloat);
+      mood.bloomStrength += frameData.kick * 0.14 + frameData.snare * 0.08;
+
+      const camera = cameraTrack.evaluate(timeInfo.barFloat, { t, frameData, timeInfo });
+      addCameraRumble(camera, t, frameData.kick * 0.03);
+
+      return { mood, camera };
+    },
+  };
+}

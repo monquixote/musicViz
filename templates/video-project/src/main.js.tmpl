@@ -1,0 +1,19 @@
+import { createMusicVideoApp } from '@monquixote/music-viz';
+import config from '../music-viz.config.js';
+import { createChoreography } from './choreography.js';
+import { createScene } from './scene.js';
+
+createMusicVideoApp({
+  config,
+  setup(ctx) {
+    const choreography = createChoreography(ctx);
+    const world = createScene(ctx);
+
+    return {
+      update(t, frameData, timeInfo) {
+        const state = choreography.evaluate(t, frameData, timeInfo);
+        world.update(t, frameData, timeInfo, state);
+      },
+    };
+  },
+});

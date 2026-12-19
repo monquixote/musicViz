@@ -1,0 +1,44 @@
+export default {
+  artist: '{{artist}}',
+  title: '{{title}}',
+  subtitle: '{{subtitle}} • {{bpm}} BPM',
+  bpm: {{bpm}},
+  beatsPerBar: {{beatsPerBar}},
+  sourceWav: '{{sourceWav}}',
+
+  render: {
+    fps: 60,
+    width: 1920,
+    height: 1080,
+    crf: 16,
+    out: '{{outFile}}',
+  },
+
+  hud: {
+    theme: '{{theme}}', // 'neon' | 'arrakis' | 'cavern'
+    showIntroTitle: true,
+    introWindow: [0.5, 4.5, 1.0, 1.2],
+  },
+
+  bloom: {
+    enabled: true,
+    strength: 0.42,
+    radius: 0.52,
+    threshold: 0.78,
+  },
+
+  sections: [
+    { name: 'Intro', startBar: 1 },
+    { name: 'Main', startBar: 2 },
+  ],
+
+  stills: [
+    { name: '01-intro', sec: 0.5 },
+    { name: '02-mid', sec: 1.5 },
+  ],
+
+  thumbnail: {
+    sec: 1.5,
+    titled: true,
+  },
+};
