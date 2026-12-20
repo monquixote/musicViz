@@ -13,6 +13,7 @@ function printHelp() {
 Usage:
   music-viz init <target-dir> [options]    Scaffold a new standalone Three.js music video repo
   music-viz analyze [options]              Analyze source WAV into preview.mp3 + analysis.json
+  music-viz extract [options]              Extract universal signals from .dawproject + WAV/stems
   music-viz render [options]               Render 1080p60 BT.709 MP4, stills, or thumbnails
 
 Run "music-viz <command> --help" for command-specific options.
@@ -39,6 +40,9 @@ async function main() {
   } else if (cmd === 'analyze') {
     const { runAnalyze } = await import('./commands/analyze.mjs');
     await runAnalyze(rest, { pkgRoot: PKG_ROOT });
+  } else if (cmd === 'extract') {
+    const { runExtract } = await import('./commands/extract.mjs');
+    await runExtract(rest, { pkgRoot: PKG_ROOT });
   } else if (cmd === 'render') {
     const { runRender } = await import('./commands/render.mjs');
     await runRender(rest, { pkgRoot: PKG_ROOT });

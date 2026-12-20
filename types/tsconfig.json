@@ -8,5 +8,5 @@
     "skipLibCheck": true,
     "lib": ["ES2022", "DOM"]
   },
-  "include": ["./index.d.ts", "./vite.d.ts"]
+  "include": ["./index.d.ts", "./signals.d.ts", "./vite.d.ts"]
 }

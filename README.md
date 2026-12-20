@@ -39,6 +39,8 @@ npm run render    # outputs 1080p60 BT.709 H.264 + 320k AAC MP4
 - **Vite Config:** `createMusicVizViteConfig` (`@monquixote/music-viz/vite`)
 - **HUD & Themes:** `createHud`, `ensureHudElements`, `formatTime`, `formatTimePrecise`, plus `@monquixote/music-viz/styles.css` (`neon`, `arrakis`, `cavern` themes)
 - **Audio & Time:** `AudioAnalysisSampler`, `BeatClock`
+- **Universal Signal Extractor (`@monquixote/music-viz/signals`):** `extractSignals`, `parseDawProject`, `analyzeMasterAudio`, `extractStemFeatures`, `SignalEngine`, `packBundle`, `unpackBundle`, `shapeScalar`, `decodeWav`, `fromAudioBuffer`, `openZip`, `parseXml` (zero-dependency, Node 20+ & Browser)
+- **CLI:** `music-viz init`, `music-viz analyze`, `music-viz extract`, `music-viz render`
 - **Choreography:** `CameraTrack`, `addCameraRumble`, `applyCameraState`, `MoodTrack`, `DistanceLUT`, `PulseTrack`
 - **GLTF Animation:** `GltfBeatRig`, `loadGltfBeatRigs`
 - **Math & Noise:** `clamp`, `clamp01`, `lerp`, `lerpVec3`, `lerpAngle`, `smoothstep`, `smoothstepRange`, `smootherstep`, `remap`, `expDecay`, `windowEnvelope`, `mulberry32`, `hash2`, `createNoise3D`

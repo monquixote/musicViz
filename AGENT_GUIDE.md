@@ -32,6 +32,7 @@ Edit only: `music-viz.config.js`, `src/choreography.js`, `src/scene.js`, and opt
 - `PulseTrack.fromBars(bars, beatClock, opts)` / `.fromBarBeatRanges(ranges, beatClock, opts)`: `.evaluate(t) => { pulse, index, age }`.
 - `GltfBeatRig(gltf, { bpm, scale })` / `loadGltfBeatRigs([[id, url]], opts)`: `.applyPose(t, pose)`, `.getBoneWorldPosition(name, outVec)`.
 - Math & noise: `clamp`, `clamp01`, `lerp`, `lerpVec3`, `lerpAngle`, `smoothstep`, `smoothstepRange`, `smootherstep`, `remap`, `expDecay`, `windowEnvelope`, `mulberry32`, `hash2`, `createNoise3D`.
+- Universal Signal Extractor (`@monquixote/music-viz/signals`): zero-dep isomorphic `.dawproject` + master WAV + stem extractor (`extractSignals`, `parseDawProject`, `analyzeMasterAudio`, `SignalEngine`, `packBundle`, `unpackBundle`, `shapeScalar`). CLI: `npx music-viz extract --daw track.dawproject --wav master.wav --stem vocals=vocals.wav --list`.
 
 ## 4. Visual QA & Render Commands
 - Single frame check: `npx music-viz render --bar 41 --out output/stills/check.png` (or `--at 60.5`)

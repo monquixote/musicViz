@@ -11,6 +11,10 @@
       "types": "./types/index.d.ts",
       "import": "./src/index.js"
     },
+    "./signals": {
+      "types": "./types/signals.d.ts",
+      "import": "./src/signals/index.js"
+    },
     "./styles.css": "./src/hud/styles.css",
     "./vite": {
       "types": "./types/vite.d.ts",
@@ -26,7 +30,7 @@
     "README.md"
   ],
   "scripts": {
-    "test": "node --test test/core.test.mjs",
+    "test": "node --test test/core.test.mjs test/signals.test.mjs",
     "typecheck": "tsc -p types/tsconfig.json --noEmit",
     "test:e2e": "node test/e2e-smoke.mjs"
   },
