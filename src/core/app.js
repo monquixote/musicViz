@@ -3,10 +3,12 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 
 import { AudioAnalysisSampler } from './audioSampler.js';
 import { BeatClock } from '../choreography/beatClock.js';
 import { createHud, ensureHudElements, formatTimePrecise } from '../hud/hud.js';
+import { CINEMATIC_GRADE_SHADER, precompileScene } from '../three/helpers.js';
 
 function resolveBaseUrl() {
   try {
@@ -75,6 +77,7 @@ export async function createMusicVideoApp({ config, setup, canvasId = 'scene-can
     exposure: 1.08,
     toneMapping: THREE.ACESFilmicToneMapping,
     maxPixelRatio: 1.25,
+    precompile: true,
     ...config.renderer,
   };
 
@@ -87,6 +90,7 @@ export async function createMusicVideoApp({ config, setup, canvasId = 'scene-can
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = rendererCfg.toneMapping;
   renderer.toneMappingExposure = rendererCfg.exposure;
+  const maxAnisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
 
   const scene = new THREE.Scene();
   if (config.scene?.background !== undefined) {
@@ -126,6 +130,18 @@ export async function createMusicVideoApp({ config, setup, canvasId = 'scene-can
     : null;
   if (bloomPass) composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
+
+  let gradePass = null;
+  if (config.grade && config.grade.enabled !== false) {
+    gradePass = new ShaderPass(CINEMATIC_GRADE_SHADER);
+    if (config.grade.vignette !== undefined) gradePass.uniforms.uVignette.value = config.grade.vignette;
+    if (config.grade.aberration !== undefined) gradePass.uniforms.uAberration.value = config.grade.aberration;
+    if (config.grade.grain !== undefined) gradePass.uniforms.uGrain.value = config.grade.grain;
+    if (config.grade.contrast !== undefined) gradePass.uniforms.uContrast.value = config.grade.contrast;
+    if (config.grade.saturation !== undefined) gradePass.uniforms.uSaturation.value = config.grade.saturation;
+    if (config.grade.rain !== undefined) gradePass.uniforms.uRain.value = config.grade.rain;
+    composer.addPass(gradePass);
+  }
 
   let lastRenderedT = 0;
   let renderAtTimeRef = null;
@@ -179,6 +195,8 @@ export async function createMusicVideoApp({ config, setup, canvasId = 'scene-can
       renderer,
       composer,
       bloomPass,
+      gradePass,
+      maxAnisotropy,
       config: { ...config, duration, renderFps, renderWidth, renderHeight },
       beatClock,
       sampler,
@@ -192,6 +210,10 @@ export async function createMusicVideoApp({ config, setup, canvasId = 'scene-can
     const telemetryFn = typeof setupResult === 'object' ? setupResult.telemetry : null;
     const onDispose = typeof setupResult === 'object' ? setupResult.onDispose : null;
 
+    if (rendererCfg.precompile !== false) {
+      precompileScene(renderer, scene, camera);
+    }
+
     const fadeInSec = config.fade?.inSec ?? 1.0;
     const fadeOutSec = config.fade?.outSec ?? 1.5;
 
@@ -203,6 +225,10 @@ export async function createMusicVideoApp({ config, setup, canvasId = 'scene-can
       const frameData = sampler.sampleAtTime(clampedT);
       const timeInfo = beatClock.getTimeInfo(clampedT);
 
+      if (gradePass) {
+        gradePass.uniforms.uTime.value = clampedT;
+      }
+
       const updateResult = updateFn ? updateFn(clampedT, frameData, timeInfo) : undefined;
       const telemetry =
         updateResult && updateResult.telemetry !== undefined
@@ -212,7 +238,7 @@ export async function createMusicVideoApp({ config, setup, canvasId = 'scene-can
             : null;
 
       hud.update(clampedT, frameData, timeInfo, telemetry);
-      if (bloomPass) {
+      if (bloomPass || gradePass) {
         composer.render();
       } else {
         renderer.render(scene, camera);
@@ -249,6 +275,7 @@ export async function createMusicVideoApp({ config, setup, canvasId = 'scene-can
       return {
         renderAtTime,
         dispose() {
+          gradePass?.dispose?.();
           onDispose?.();
         },
       };
@@ -360,6 +387,7 @@ export async function createMusicVideoApp({ config, setup, canvasId = 'scene-can
         audio.pause();
         window.removeEventListener('resize', onResize);
         window.removeEventListener('keydown', onKeyDown);
+        gradePass?.dispose?.();
         onDispose?.();
       },
     };

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 function computeClipTime(clipDur, bpm, t, mode, beatsPerCycle, phase, startTime) {
   if (mode === 'once') {
@@ -47,9 +48,19 @@ export class GltfBeatRig {
 
     this.mixer = new THREE.AnimationMixer(this.root);
     this.actions = new Map();
+    this._overlaySnapshots = new Map();
+    this._clampScratch = new THREE.Vector3();
     for (const clip of gltf.animations || []) {
       this.actions.set(clip.name, this.mixer.clipAction(clip));
     }
+  }
+
+  static cloneFrom(gltf, options = {}) {
+    const clonedScene = SkeletonUtils.clone(gltf.scene);
+    return new GltfBeatRig(
+      { scene: clonedScene, animations: gltf.animations || [] },
+      options
+    );
   }
 
   _configureAction(action, weight, t, mode, beatsPerCycle, phase, startTime) {
@@ -71,12 +82,193 @@ export class GltfBeatRig {
   getBoneWorldPosition(boneName, outVec) {
     const bone = this.bones[boneName];
     if (!bone) return false;
-    this.root.updateMatrixWorld(true);
+    bone.updateWorldMatrix(true, false);
     bone.getWorldPosition(outVec);
     return true;
   }
 
+  /**
+   * Restores bone transforms previously saved via saveOverlayBones() so
+   * Three.js PropertyMixer skip-cache optimizations never accumulate
+   * procedural overlays across consecutive frames.
+   */
+  restoreOverlayBones() {
+    for (const [name, snap] of this._overlaySnapshots.entries()) {
+      const bone = this.bones[name];
+      if (!bone) continue;
+      bone.quaternion.copy(snap.quat);
+      if (snap.hasPos) {
+        bone.position.copy(snap.pos);
+      }
+    }
+  }
+
+  /**
+   * Snapshots current clip-evaluated bone quaternions (and optional positions)
+   * right after mixer evaluation and before applying procedural bone overlays.
+   */
+  saveOverlayBones(boneNames, { includePositions = [] } = {}) {
+    const names = boneNames ?? Object.keys(this.bones);
+    const posSet =
+      includePositions instanceof Set ? includePositions : new Set(includePositions);
+    for (const name of names) {
+      const bone = this.bones[name];
+      if (!bone) continue;
+      let snap = this._overlaySnapshots.get(name);
+      if (!snap) {
+        snap = {
+          quat: new THREE.Quaternion(),
+          pos: new THREE.Vector3(),
+          hasPos: false,
+        };
+        this._overlaySnapshots.set(name, snap);
+      }
+      snap.quat.copy(bone.quaternion);
+      if (posSet.has(name)) {
+        snap.hasPos = true;
+        snap.pos.copy(bone.position);
+      } else {
+        snap.hasPos = false;
+      }
+    }
+  }
+
+  /**
+   * Blends idle/walk/run locomotion clips deterministically while guarding
+   * against shared clip actions (walkAct === runAct) overwriting their weight to 0.
+   */
+  blendLocomotion({
+    idle = 'Idle',
+    walk = 'Walk',
+    run = 'Run',
+    moveWeight = 0,
+    runBlend = 0,
+    idleTime = null,
+    stridePhase = 0,
+    t = 0,
+    idleBeatsPerCycle = 2,
+    autoRestore = true,
+  } = {}) {
+    if (autoRestore) {
+      this.restoreOverlayBones();
+    }
+
+    const resolveAction = (ref) => {
+      if (!ref) return null;
+      if (typeof ref === 'string') return this.actions.get(ref) || null;
+      return ref;
+    };
+
+    const idleAct = resolveAction(idle);
+    const walkAct = resolveAction(walk);
+    const runAct = resolveAction(run);
+
+    for (const a of this.actions.values()) {
+      if (a !== idleAct && a !== walkAct && a !== runAct) {
+        a.stop();
+      }
+    }
+
+    const mw = Math.max(0, Math.min(1, moveWeight));
+    const rb = Math.max(0, Math.min(1, runBlend));
+    const phase = ((stridePhase % 1) + 1) % 1;
+
+    const applyAction = (action, weight, time) => {
+      if (!action) return;
+      if (weight <= 1e-4) {
+        action.stop();
+        return;
+      }
+      action.setLoop(THREE.LoopRepeat, Infinity);
+      action.clampWhenFinished = false;
+      action.enabled = true;
+      action.paused = false;
+      action.play();
+      action.weight = weight;
+      action.time = time;
+    };
+
+    if (idleAct) {
+      const idleDur = Math.max(0.01, idleAct.getClip().duration);
+      const resolvedIdleTime =
+        idleTime !== null
+          ? idleTime
+          : computeClipTime(idleDur, this.bpm, t, 'loop', idleBeatsPerCycle, 0, 0);
+      applyAction(idleAct, 1 - mw, resolvedIdleTime);
+    }
+
+    if (walkAct && runAct && walkAct === runAct) {
+      const dur = Math.max(0.01, walkAct.getClip().duration);
+      applyAction(walkAct, mw, phase * dur);
+    } else {
+      if (walkAct) {
+        const walkDur = Math.max(0.01, walkAct.getClip().duration);
+        applyAction(walkAct, mw * (1 - rb), phase * walkDur);
+      }
+      if (runAct) {
+        const runDur = Math.max(0.01, runAct.getClip().duration);
+        applyAction(runAct, mw * rb, phase * runDur);
+      }
+    }
+
+    this.mixer.time = 0;
+    this.mixer.update(0);
+    return { idleAct, walkAct, runAct };
+  }
+
+  /**
+   * Prevents skinned characters from clipping through the floor by evaluating
+   * bone-local sphere probes in world space and lifting wrapper.position.y if needed.
+   */
+  clampToFloor(
+    wrapper,
+    floorY,
+    probes,
+    { margin = 0.005, minBoneScale = 0.05, maxLift = Infinity } = {}
+  ) {
+    wrapper.updateMatrixWorld(true);
+    let minY = Infinity;
+
+    for (const probe of probes) {
+      let boneName;
+      let lx = 0;
+      let ly = 0;
+      let lz = 0;
+      let radius = 0;
+      if (Array.isArray(probe)) {
+        [boneName, lx = 0, ly = 0, lz = 0, radius = 0] = probe;
+      } else {
+        boneName = probe.bone;
+        [lx = 0, ly = 0, lz = 0] = probe.offset || [];
+        radius = probe.radius || 0;
+      }
+
+      const bone = this.bones[boneName];
+      if (!bone) continue;
+      if (
+        bone.scale.x < minBoneScale ||
+        bone.scale.y < minBoneScale ||
+        bone.scale.z < minBoneScale
+      ) {
+        continue;
+      }
+
+      this._clampScratch.set(lx, ly, lz).applyMatrix4(bone.matrixWorld);
+      const bottomY = this._clampScratch.y - radius;
+      if (bottomY < minY) minY = bottomY;
+    }
+
+    if (Number.isFinite(minY) && minY < floorY + margin) {
+      const lift = Math.min(maxLift, floorY + margin - minY);
+      wrapper.position.y += lift;
+      wrapper.updateMatrixWorld(true);
+      return lift;
+    }
+    return 0;
+  }
+
   applyPose(t, pose = {}) {
+    this.restoreOverlayBones();
     const {
       position,
       rotationY = 0,

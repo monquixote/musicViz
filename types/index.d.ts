@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import type { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 export type Vec3Tuple = [number, number, number];
@@ -94,6 +95,7 @@ export interface MusicVideoConfig {
     exposure?: number;
     toneMapping?: THREE.ToneMapping;
     maxPixelRatio?: number;
+    precompile?: boolean;
   };
   scene?: {
     background?: THREE.ColorRepresentation;
@@ -108,6 +110,15 @@ export interface MusicVideoConfig {
     strength?: number;
     radius?: number;
     threshold?: number;
+  };
+  grade?: {
+    enabled?: boolean;
+    vignette?: number;
+    aberration?: number;
+    grain?: number;
+    contrast?: number;
+    saturation?: number;
+    rain?: number;
   };
   fade?: {
     inSec?: number;
@@ -132,6 +143,8 @@ export interface MusicVideoContext {
   renderer: THREE.WebGLRenderer;
   composer: EffectComposer;
   bloomPass: UnrealBloomPass | null;
+  gradePass: ShaderPass | null;
+  maxAnisotropy: number;
   config: MusicVideoConfig & {
     duration: number;
     renderFps: number;
@@ -211,6 +224,77 @@ export interface GltfBeatRigOptions {
   disableFrustumCulling?: boolean;
 }
 
+export interface GltfBlendLocomotionOptions {
+  idle?: string | THREE.AnimationAction | null;
+  walk?: string | THREE.AnimationAction | null;
+  run?: string | THREE.AnimationAction | null;
+  moveWeight?: number;
+  runBlend?: number;
+  idleTime?: number | null;
+  stridePhase?: number;
+  t?: number;
+  idleBeatsPerCycle?: number;
+  autoRestore?: boolean;
+}
+
+export type FloorClampProbe =
+  | [boneName: string, lx?: number, ly?: number, lz?: number, radius?: number]
+  | { bone: string; offset?: Vec3Tuple; radius?: number };
+
+export interface FloorClampOptions {
+  margin?: number;
+  minBoneScale?: number;
+  maxLift?: number;
+}
+
+export interface AssertDeterministicOptions {
+  startT?: number;
+  step?: number;
+  epsilon?: number;
+  compare?: ((direct: any, sequential: any) => number | boolean) | null;
+  label?: string;
+}
+
+export interface MergeStaticGroupResult {
+  mergedMeshes: THREE.Mesh[];
+  removedCount: number;
+  mergedCount: number;
+}
+
+export interface ContactShadowPool {
+  mesh: THREE.InstancedMesh;
+  count: number;
+  reset: () => void;
+  add: (x: number, floorY: number, z: number, diameter: number, liftHeight?: number) => boolean;
+  commit: () => void;
+  dispose: () => void;
+}
+
+export type StudioEnvPreset = 'lab' | 'neon-night' | 'warm-studio';
+
+export interface StudioEnvPanel {
+  pos?: Vec3Tuple;
+  size?: [number, number];
+  rot?: Vec3Tuple;
+  color?: THREE.ColorRepresentation;
+  intensity?: number;
+}
+
+export interface StudioEnvConfig {
+  background?: THREE.ColorRepresentation;
+  floorColor?: THREE.ColorRepresentation;
+  sigma?: number;
+  panels?: StudioEnvPanel[];
+}
+
+export interface SharedLightRig {
+  lights: THREE.PointLight[];
+  byName: Record<string, THREE.PointLight>;
+  claims: Record<string, boolean>;
+  reset: () => void;
+  dispose: () => void;
+}
+
 export function clamp(v: number, min: number, max: number): number;
 export function clamp01(v: number): number;
 export function lerp(a: number, b: number, t: number): number;
@@ -243,6 +327,12 @@ export function createNoise3D(seed?: number): {
   fbm3D: (x: number, y: number, z: number, octaves?: number) => number;
   ridgedFbm3D: (x: number, y: number, z: number, octaves?: number) => number;
 };
+
+export function assertDeterministic(
+  evalFn: (t: number) => any,
+  targetT: number,
+  options?: AssertDeterministicOptions
+): { ok: true; maxDelta: number; direct: any; sequential: any };
 
 export class AudioAnalysisSampler {
   readonly fps: number;
@@ -334,7 +424,21 @@ export class GltfBeatRig {
   readonly mixer: THREE.AnimationMixer;
   readonly actions: Map<string, THREE.AnimationAction>;
   constructor(gltf: GLTF, options?: GltfBeatRigOptions);
+  static cloneFrom(gltf: Pick<GLTF, 'scene' | 'animations'>, options?: GltfBeatRigOptions): GltfBeatRig;
   getBoneWorldPosition(boneName: string, outVec: THREE.Vector3): boolean;
+  restoreOverlayBones(): void;
+  saveOverlayBones(boneNames?: Iterable<string>, options?: { includePositions?: Iterable<string> }): void;
+  blendLocomotion(options?: GltfBlendLocomotionOptions): {
+    idleAct: THREE.AnimationAction | null;
+    walkAct: THREE.AnimationAction | null;
+    runAct: THREE.AnimationAction | null;
+  };
+  clampToFloor(
+    wrapper: THREE.Object3D,
+    floorY: number,
+    probes: FloorClampProbe[],
+    options?: FloorClampOptions
+  ): number;
   applyPose(t: number, pose?: GltfPose): void;
 }
 
@@ -342,6 +446,53 @@ export function loadGltfBeatRigs(
   entries: Array<[string, string]>,
   options?: GltfBeatRigOptions
 ): Promise<Record<string, GltfBeatRig>>;
+
+export const CINEMATIC_GRADE_SHADER: {
+  uniforms: Record<string, { value: any }>;
+  vertexShader: string;
+  fragmentShader: string;
+};
+
+export function precompileScene(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  camera: THREE.Camera
+): void;
+
+export function mergeStaticGroup(
+  rootGroup: THREE.Object3D,
+  dynamicExclude?: Iterable<THREE.Object3D> | ((obj: THREE.Object3D) => boolean),
+  options?: { minBucketSize?: number }
+): MergeStaticGroupResult;
+
+export function createContactShadowTexture(size?: number): THREE.CanvasTexture;
+
+export function createContactShadowPool(
+  scene: THREE.Scene | null,
+  count?: number,
+  options?: {
+    opacity?: number;
+    fadeHeight?: number;
+    yOffset?: number;
+    texture?: THREE.Texture | null;
+  }
+): ContactShadowPool;
+
+export function createStudioEnvMap(
+  renderer: THREE.WebGLRenderer,
+  presetOrConfig?: StudioEnvPreset | StudioEnvConfig
+): THREE.Texture;
+
+export function createSharedLightRig(
+  scene: THREE.Scene | null,
+  options?: {
+    names?: string[];
+    color?: THREE.ColorRepresentation;
+    intensity?: number;
+    distance?: number;
+    decay?: number;
+  }
+): SharedLightRig;
 
 export function formatTime(sec: number): string;
 export function formatTimePrecise(sec: number): string;
